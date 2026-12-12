@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>말랑 젤리 공장</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#ff8fb8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="젤리 공장">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: 말랑말랑 젤리 장난감 공장, 12살 눈높이, 짧고 신나는 말
+IDEA: 하늘에서 과일이 쏟아지고 벨트를 따라 젤리가 되어 트럭에 실려 가는 모습이 한 화면에 다 보여요
+COLOUR and TYPE: 하늘색→크림 배경, 딸기 분홍 #ff8fb8 포인트, 크림 카드 #fff8ec / Jua
+LAYOUT: 세로 화면은 위 돈·보석, 가운데 공장, 아래 탭 패널 / 가로 화면은 왼쪽 공장, 오른쪽 패널
+*/
+:root{--pk:#ff8fb8;--pkd:#e0608f;--ink:#3b2414;--soft:#7a5a40;--card:#fff8ec;--mint:#7fd6b0;--gold:#ffc83d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:linear-gradient(170deg,#bfe8ff,#fff1dc 70%);color:var(--ink);font:17px/1.35 "Jua","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+button{font:inherit;color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent;border:0}
+button:focus-visible{outline:3px solid #3b7bd9;outline-offset:2px}
+#app{position:fixed;inset:0;padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));display:grid;gap:6px}
+#app.port{grid-template-columns:1fr;grid-template-rows:auto 1fr var(--ph);grid-template-areas:"hud" "game" "panel"}
+#app.land{grid-template-columns:1fr var(--pw);grid-template-rows:auto 1fr;grid-template-areas:"game hud" "game panel"}
+#hud{grid-area:hud;display:flex;gap:6px;align-items:stretch}
+.chip{background:var(--card);border:3px solid var(--pk);border-radius:16px;padding:3px 10px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+#cMoney{flex:1.6;font-size:22px}#cRate{flex:1.2;font-size:15px;color:var(--soft)}#cGem{flex:.8;font-size:19px;border-color:#8fc9ff}
+#cMoney b{font-weight:normal;transition:transform .12s}#cMoney b.pop{transform:scale(1.25);color:var(--pkd)}
+#game{grid-area:game;position:relative;overflow:hidden;border-radius:20px}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#panel{grid-area:panel;background:var(--card);border:4px solid var(--pk);border-radius:20px;display:flex;flex-direction:column;overflow:hidden}
+#tabs{display:flex;border-bottom:3px solid #ffd3e3}
+#tabs button{flex:1;background:none;padding:7px 2px;font-size:15px;color:var(--soft);border-bottom:4px solid transparent;margin-bottom:-3px}
+#tabs button.on{color:var(--ink);border-bottom-color:var(--pk);background:#ffeef5}
+#tabs button{position:relative;white-space:nowrap}
+#tabs .dot{position:absolute;top:4px;right:4px;width:9px;height:9px;border-radius:50%;background:#ff5a5a;visibility:hidden}
+#tabs .dot.show{visibility:visible}
+#body{flex:1;overflow-y:auto;padding:6px 8px 10px;-webkit-overflow-scrolling:touch}
+.bar{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-bottom:4px;font-size:14px;color:var(--soft)}
+.bar button{background:#ffe3ee;border-radius:10px;padding:3px 10px;font-size:14px}
+.bar button.on{background:var(--pk);color:#fff}
+.row{display:grid;grid-template-columns:42px 1fr auto;gap:8px;align-items:center;background:#fff;border:2px solid #ffe0ea;border-radius:14px;padding:6px 8px;margin-bottom:6px;position:relative}
+.row.slow{border-color:#ff9b7a;background:#fff4ef}
+.row.hl{animation:hl 1s 2}
+@keyframes hl{50%{background:#fff3b0}}
+.ic{font-size:30px;text-align:center}
+.nm{font-size:17px}.nm small{color:var(--soft);font-size:13px;margin-left:4px}
+.ds{font-size:13px;color:var(--soft);line-height:1.25}
+.ms{height:6px;background:#f3e6dc;border-radius:4px;margin-top:3px;overflow:hidden}.ms i{display:block;height:100%;background:var(--mint)}
+.tag{position:absolute;top:-8px;left:46px;background:#ff8a65;color:#fff;font-size:12px;border-radius:8px;padding:0 6px}
+.buy{background:var(--pk);color:#fff;border-radius:12px;padding:6px 10px;min-width:86px;font-size:15px;line-height:1.15;box-shadow:0 3px 0 var(--pkd)}
+.buy small{display:block;font-size:12px;opacity:.9}
+.buy:disabled{background:#d8c9c0;box-shadow:0 3px 0 #b8a89e;cursor:default}
+.buy.gem{background:#62b4ff;box-shadow:0 3px 0 #3c8ad6}
+.note{font-size:14px;color:var(--soft);text-align:center;margin:8px 4px}
+.big{font-size:19px;text-align:center;margin:6px 0}
+.ov{position:fixed;inset:0;background:rgba(60,30,20,.45);display:none;align-items:center;justify-content:center;z-index:10;padding:16px}
+.ov.show{display:flex}
+.card{background:var(--card);border:5px solid var(--pk);border-radius:24px;padding:16px 18px;max-width:380px;width:100%;text-align:center;max-height:92vh;overflow:auto}
+.card h2{margin:4px 0 8px;font-weight:normal;font-size:26px;color:var(--pkd)}
+.card p{margin:6px 0;font-size:17px}
+.card .buy{font-size:19px;padding:10px 18px;margin:6px 4px}
+.card canvas{display:block;margin:0 auto}
+#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#3b2414;color:#fff;padding:6px 14px;border-radius:14px;font-size:16px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:20;white-space:nowrap}
+#toast.show{opacity:.92}
+.ver{font-size:12px;color:var(--soft)}
+</style>
+</head>
+<body>
+<div id="app" class="port">
+ <div id="hud">
+  <div class="chip" id="cMoney">💰 <b id="vMoney">0</b></div>
+  <div class="chip" id="cRate">⏱ <span id="vRate">0/초</span></div>
+  <div class="chip" id="cGem">💎 <span id="vGem">0</span></div>
+ </div>
+ <div id="game"><canvas id="cv" aria-label="젤리 공장 화면. 하늘을 누르면 과일이 떨어져요"></canvas></div>
+ <div id="panel">
+  <div id="tabs" role="tablist">
+   <button data-t="up" class="on">⬆️ 업그레이드<span class="dot" id="dUp"></span></button>
+   <button data-t="mgr">🦎 매니저<span class="dot" id="dMgr"></span></button>
+   <button data-t="new">🏭 새 공장</button>
+   <button data-t="shop">🛍️ 상점</button>
+  </div>
+  <div id="body"></div>
+ </div>
+</div>
+<div class="ov" id="ovStart"><div class="card">
+ <canvas id="cvTitle" width="300" height="150"></canvas>
+ <h2>말랑 젤리 공장</h2>
+ <p>하늘을 톡톡 누르면 과일이 쏟아져요.<br>벨트를 지나 젤리가 되면 트럭이 팔아 와요!</p>
+ <button class="buy" id="bStart">공장 열기</button>
+ <p class="ver" id="vVer"></p>
+</div></div>
+<div class="ov" id="ovMsg"><div class="card">
+ <h2 id="mT"></h2><div id="mB"></div><div id="mBtns"></div>
+</div></div>
+<div id="toast"></div>
+<script>
+/*@@CHARS@@*/
+/*@@GAME@@*/
+</script>
+</body>
+</html>
