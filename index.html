@@ -781,5 +781,118 @@ if('serviceWorker' in navigator&&location.protocol!=='file:'){
 }
 
 </script>
+<!-- 눈 지킴이: 20-20-20 눈 쉬기, 깜빡임 알림, 따뜻한 화면 (모든 게임 공통) -->
+<style id="kkeye-css">
+#kkeye-tint{position:fixed;inset:0;pointer-events:none;z-index:2147482000;transition:background .6s}
+#kkeye-tint.w{mix-blend-mode:multiply}
+#kkeye-dim{position:fixed;inset:0;pointer-events:none;z-index:2147482001;background:#000;opacity:0;transition:opacity .6s}
+#kkeye-btn{position:fixed;left:10px;bottom:10px;width:40px;height:40px;border-radius:50%;border:2px solid #fff;background:#8fd3b6;box-shadow:0 2px 8px rgba(0,0,0,.25);z-index:2147482500;opacity:.6;padding:0;cursor:pointer;touch-action:none;display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
+#kkeye-btn:hover{opacity:1}
+#kkeye-btn svg{width:28px;height:28px;pointer-events:none}
+#kkeye-toast{position:fixed;left:50%;top:12px;transform:translate(-50%,-200%);opacity:0;background:#fffaf0;color:#5a4a3a;border:3px solid #8fd3b6;border-radius:18px;padding:8px 16px;font:bold 16px/1.3 system-ui,sans-serif;z-index:2147482600;box-shadow:0 4px 14px rgba(0,0,0,.2);transition:transform .4s;pointer-events:none;display:flex;align-items:center;gap:8px;max-width:92vw}
+#kkeye-toast.on{transform:translate(-50%,0);opacity:1}
+#kkeye-toast svg{width:34px;height:34px;flex:none}
+.kkeye-ov{position:fixed;inset:0;z-index:2147482700;display:none;align-items:center;justify-content:center;background:rgba(40,60,50,.55);font-family:system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+.kkeye-ov.on{display:flex}
+.kkeye-card{background:#fffaf0;color:#5a4a3a;border:4px solid #8fd3b6;border-radius:26px;padding:18px 20px;width:min(92vw,400px);max-height:92vh;overflow:auto;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.3);box-sizing:border-box}
+.kkeye-card h2{margin:4px 0 8px;font-size:22px;color:#3e8a6b}
+.kkeye-card p{margin:6px 0;font-size:16px;line-height:1.45}
+.kkeye-card button{font:bold 16px system-ui,sans-serif;border:none;border-radius:14px;padding:10px 16px;margin:5px 3px;cursor:pointer;background:#8fd3b6;color:#fff;box-shadow:0 3px 0 #5fae8c}
+.kkeye-card button.sub{background:#e9e1d4;color:#7a6a5a;box-shadow:0 3px 0 #c9bfae}
+.kkeye-card button.sel{background:#ffb36b;box-shadow:0 3px 0 #d98a3e;color:#fff}
+.kkeye-face{width:120px;height:120px;margin:0 auto}
+.kkeye-ring{position:relative;width:96px;height:96px;margin:6px auto}
+.kkeye-ring svg{width:96px;height:96px;transform:rotate(-90deg)}
+.kkeye-ring b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px;color:#3e8a6b}
+.kkeye-row{margin:10px 0 4px;font-weight:bold;font-size:15px;text-align:left}
+.kkeye-stars{font-size:15px;color:#d98a3e;margin-top:6px}
+@keyframes kkeyeBlink{0%,42%,50%,92%,100%{transform:scaleY(1)}46%,96%{transform:scaleY(.08)}}
+.kkeye-eye{transform-box:fill-box;transform-origin:center;animation:kkeyeBlink 3s infinite}
+@keyframes kkeyeBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.kkeye-face svg{animation:kkeyeBob 2s ease-in-out infinite}
+</style>
+<script>
+(function(){
+'use strict';
+if(window.__kkEye)return;window.__kkEye=1;
+var KEY='kkEyeCare',S={v:1,warm:0,dim:0,iv:20,blink:1,done:0,day:'',today:0,played:0,last:0,x:null,y:null};
+try{var o=JSON.parse(localStorage.getItem(KEY)||'{}');for(var k in o)if(k in S)S[k]=o[k]}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+var today=new Date().toDateString();if(S.day!==today){S.day=today;S.today=0}
+// 10분 넘게 쉬었다 오면 눈 쉬기 시간을 처음부터 다시 셉니다
+if(Date.now()-S.last>600000)S.played=0;
+var dHid=Object.getOwnPropertyDescriptor(Document.prototype,'hidden');
+function realHidden(){try{return dHid?dHid.get.call(document):document.hidden}catch(e){return false}}
+function face(closed){return '<svg viewBox="0 0 120 120"><ellipse cx="60" cy="112" rx="34" ry="5" fill="rgba(0,0,0,.08)"/><path d="M20 70C20 40 38 22 60 22S100 40 100 70 84 108 60 108 20 100 20 70Z" fill="#c9f0dc" stroke="#6cbf9a" stroke-width="3"/><path d="M38 30C34 18 40 12 46 22M82 30C86 18 80 12 74 22" fill="#c9f0dc" stroke="#6cbf9a" stroke-width="3" stroke-linecap="round"/>'+(closed?'<path d="M38 64Q45 70 52 64M68 64Q75 70 82 64" stroke="#4a3a2a" stroke-width="3.5" fill="none" stroke-linecap="round"/>':'<g class="kkeye-eye"><ellipse cx="45" cy="63" rx="6.5" ry="8" fill="#4a3a2a"/><circle cx="47" cy="60" r="2.4" fill="#fff"/></g><g class="kkeye-eye"><ellipse cx="75" cy="63" rx="6.5" ry="8" fill="#4a3a2a"/><circle cx="77" cy="60" r="2.4" fill="#fff"/></g>')+'<ellipse cx="34" cy="78" rx="7" ry="4" fill="#ffb3c1" opacity=".8"/><ellipse cx="86" cy="78" rx="7" ry="4" fill="#ffb3c1" opacity=".8"/><path d="M55 80Q60 85 65 80" stroke="#4a3a2a" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>'}
+function el(t,id,cls,html){var e=document.createElement(t);if(id)e.id=id;if(cls)e.className=cls;if(html)e.innerHTML=html;document.body.appendChild(e);return e}
+var tint,dim,btn,toast,brk,set,toastT=0;
+function applyFilter(){
+ var w=[0,.10,.20][S.warm]||0;tint.className=w?'w':'';tint.style.background=w?'rgba(255,150,60,'+w+')':'transparent';
+ dim.style.opacity=[0,.15,.3][S.dim]||0;
+}
+function showToast(msg,ms){toast.innerHTML=face(false)+'<span>'+msg+'</span>';toast.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){toast.classList.remove('on')},ms||4000)}
+// ---- 게임 멈추기: 각 게임이 이미 가진 '화면 숨김' 처리(일시정지·저장)를 그대로 씁니다
+var faked=false;
+function fakeHide(on){
+ if(on===faked)return;faked=on;
+ try{
+  if(on){Object.defineProperty(document,'hidden',{configurable:true,get:function(){return true}});Object.defineProperty(document,'visibilityState',{configurable:true,get:function(){return 'hidden'}})}
+  else{delete document.hidden;delete document.visibilityState}
+  document.dispatchEvent(new Event('visibilitychange'));
+ }catch(e){}
+}
+// ---- 눈 쉬기 화면
+var left=0,timer=0,snoozed=false,phase='';
+function ring(){var c=2*Math.PI*42,p=left/20;return '<div class="kkeye-ring"><svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="42" stroke="#e9e1d4" stroke-width="8" fill="none"/><circle cx="48" cy="48" r="42" stroke="#8fd3b6" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="'+c+'" stroke-dashoffset="'+(c*(1-p))+'"/></svg><b>'+left+'</b></div>'}
+function tips(){var t=['창밖이나 멀리 있는 물건(6m쯤)을 바라봐요 🌳','눈을 천천히 꼭 감았다 떠요. 깜빡깜빡!','눈동자를 위·아래·왼쪽·오른쪽으로 굴려 봐요','손바닥을 비벼 따뜻하게 해서 눈 위에 살짝 올려요'];return t[Math.floor((20-left)/5)%t.length]}
+function drawBreak(){
+ if(phase==='ask')brk.firstChild.innerHTML='<div class="kkeye-face">'+face(false)+'</div><h2>눈 쉬는 시간이에요!</h2><p>'+S.iv+'분 동안 열심히 놀았어요.<br>눈이 마르지 않게 20초만 쉬어 가요.</p><p style="font-size:14px;opacity:.8">게임은 멈춰 있어요. 진행은 그대로 저장돼요.</p><button data-a="go">20초 눈 쉬기 👀</button>'+(snoozed?'':'<button class="sub" data-a="snooze">2분만 더 할래요</button>');
+ else if(phase==='run')brk.firstChild.innerHTML='<div class="kkeye-face">'+face(left%5>=3)+'</div><h2>먼 곳을 바라봐요</h2>'+ring()+'<p>'+tips()+'</p>';
+ else brk.firstChild.innerHTML='<div class="kkeye-face">'+face(false)+'</div><h2>눈이 개운해졌어요! ✨</h2><p>오늘 눈 쉬기 <b>'+S.today+'번</b> 했어요.</p><div class="kkeye-stars">'+'⭐'.repeat(Math.min(S.today,10))+'</div><button data-a="back">다시 놀러 가기</button>';
+}
+function openBreak(){if(brk.classList.contains('on'))return;closeSet();fakeHide(true);phase='ask';drawBreak();brk.classList.add('on')}
+function startCount(){phase='run';left=20;drawBreak();clearInterval(timer);timer=setInterval(function(){left--;if(left<=0){clearInterval(timer);S.done++;S.today++;S.played=0;save();phase='end'}drawBreak()},1000)}
+function closeBreak(){clearInterval(timer);brk.classList.remove('on');phase='';fakeHide(false)}
+// ---- 설정 화면
+function opt(name,vals,labels,cur){var h='<div class="kkeye-row">'+name+'</div><div>';for(var i=0;i<vals.length;i++)h+='<button class="sub'+(vals[i]===cur?' sel':'')+'" data-s="'+name+'|'+vals[i]+'">'+labels[i]+'</button>';return h+'</div>'}
+function drawSet(){var m=Math.max(0,Math.ceil((S.iv*60-S.played)/60));set.firstChild.innerHTML='<div class="kkeye-face" style="width:80px;height:80px">'+face(false)+'</div><h2>눈 지킴이</h2><p style="font-size:14px">다음 눈 쉬기까지 약 <b>'+m+'분</b> · 오늘 '+S.today+'번 쉬었어요</p>'+opt('따뜻한 화면',[0,1,2],['끔','조금','많이'],S.warm)+opt('화면 어둡게',[0,1,2],['끔','조금','많이'],S.dim)+opt('눈 쉬는 간격',[15,20,30],['15분','20분','30분'],S.iv)+opt('깜빡임 알림',[1,0],['켬','끔'],S.blink)+'<p style="font-size:13px;opacity:.85;text-align:left;margin-top:12px">💡 화면은 눈에서 팔 길이만큼 떨어뜨리고, 방은 밝게 켜 두면 눈이 덜 피곤해요.</p><button data-a="now">지금 눈 쉬기</button><button class="sub" data-a="close">닫기</button>'}
+function openSet(){if(brk.classList.contains('on'))return;fakeHide(true);drawSet();set.classList.add('on')}
+function closeSet(){if(!set.classList.contains('on'))return;set.classList.remove('on');fakeHide(false)}
+function init(){
+ tint=el('div','kkeye-tint');dim=el('div','kkeye-dim');toast=el('div','kkeye-toast');
+ btn=el('button','kkeye-btn','',face(false));btn.setAttribute('aria-label','눈 지킴이');btn.title='눈 지킴이';
+ brk=el('div','kkeye-brk','kkeye-ov','<div class="kkeye-card"></div>');
+ set=el('div','kkeye-set','kkeye-ov','<div class="kkeye-card"></div>');
+ [brk,set,btn,toast].forEach(function(e){['pointerdown','pointerup','touchstart','touchend','mousedown','mouseup','click','keydown'].forEach(function(t){e.addEventListener(t,function(ev){ev.stopPropagation()})})});
+ brk.addEventListener('click',function(e){var a=e.target.getAttribute('data-a');if(a==='go')startCount();else if(a==='snooze'){snoozed=true;S.played=Math.max(0,S.iv*60-120);save();closeBreak()}else if(a==='back'){snoozed=false;closeBreak()}});
+ set.addEventListener('click',function(e){var a=e.target.getAttribute('data-a'),s=e.target.getAttribute('data-s');
+  if(s){var p=s.split('|'),v=+p[1];if(p[0]==='따뜻한 화면')S.warm=v;else if(p[0]==='화면 어둡게')S.dim=v;else if(p[0]==='눈 쉬는 간격')S.iv=v;else S.blink=v;save();applyFilter();drawSet()}
+  else if(a==='close'||e.target===set)closeSet();else if(a==='now'){closeSet();openBreak()}});
+ // 눈 버튼: 누르면 설정, 끌면 자리 옮기기
+ var dx=0,dy=0,sx=0,sy=0,drag=false,down=false;
+ function place(){if(S.x==null)return;var x=Math.min(Math.max(0,S.x),innerWidth-44),y=Math.min(Math.max(0,S.y),innerHeight-44);btn.style.left=x+'px';btn.style.top=y+'px';btn.style.bottom='auto'}
+ place();addEventListener('resize',place);
+ // 처음엔 왼쪽 아래에 두되, 게임 단추와 겹치면 위로 비켜 앉습니다(화면이 바뀔 때마다 다시 살핌)
+ function busy(b){for(var i=0;i<9;i++){var e=document.elementFromPoint(12+(i%3)*18,innerHeight-b-4-Math.floor(i/3)*16);for(var n=e;n&&n!==document.body;n=n.parentElement){if(/^(BUTTON|A|INPUT|SELECT|CANVAS)$/.test(n.tagName)&&n.tagName!=='CANVAS'||n.onclick||getComputedStyle(n).cursor==='pointer')return true}}return false}
+ function dodge(){if(S.x!=null||down)return;var pe=btn.style.pointerEvents;btn.style.pointerEvents='none';var y=10;for(var b=10;b<innerHeight*.6;b+=50){if(!busy(b)){y=b;break}}btn.style.bottom=y+'px';btn.style.pointerEvents=pe}
+ setTimeout(dodge,800);setInterval(dodge,2500);
+ btn.addEventListener('pointerdown',function(e){down=true;drag=false;sx=e.clientX;sy=e.clientY;var r=btn.getBoundingClientRect();dx=e.clientX-r.left;dy=e.clientY-r.top;try{btn.setPointerCapture(e.pointerId)}catch(_){}});
+ btn.addEventListener('pointermove',function(e){if(!down)return;if(!drag&&Math.abs(e.clientX-sx)+Math.abs(e.clientY-sy)>8)drag=true;if(drag){S.x=e.clientX-dx;S.y=e.clientY-dy;place()}});
+ btn.addEventListener('pointerup',function(){if(!down)return;down=false;if(drag)save();else openSet()});
+ btn.addEventListener('pointercancel',function(){down=false});
+ applyFilter();
+ var since=0;
+ setInterval(function(){
+  if(realHidden()||brk.classList.contains('on')||set.classList.contains('on'))return;
+  S.played++;S.last=Date.now();since++;if(S.played%10===0)save();
+  var due=S.iv*60;
+  if(S.played===due-10)showToast('10초 뒤에 눈 쉬는 시간이에요 👀',5000);
+  if(S.played>=due){openBreak();return}
+  if(S.blink&&since>=300){since=0;showToast('눈을 천천히 깜빡깜빡! 👁️',3500)}
+ },1000);
+}
+if(document.body)init();else document.addEventListener('DOMContentLoaded',init);
+})();
+</script>
 </body>
 </html>
