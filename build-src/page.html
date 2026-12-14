@@ -31,7 +31,7 @@ button:focus-visible{outline:3px solid #3b7bd9;outline-offset:2px}
 #app.land{grid-template-columns:1fr var(--pw);grid-template-rows:auto 1fr;grid-template-areas:"game hud" "game panel"}
 #hud{grid-area:hud;display:flex;gap:6px;align-items:stretch}
 .chip{background:var(--card);border:3px solid var(--pk);border-radius:16px;padding:3px 10px;display:flex;align-items:center;gap:6px;white-space:nowrap}
-#cMoney{flex:1.6;font-size:22px}#cRate{flex:1.2;font-size:15px;color:var(--soft)}#cGem{flex:.8;font-size:19px;border-color:#8fc9ff}
+#cMoney{flex:1.6;font-size:22px}#cRate{flex:1.2;font-size:15px;color:var(--soft)}#cGem{flex:.8;font-size:19px;border-color:#8fc9ff;gap:3px;padding:3px 6px}#cGem:has(#vStar:not(:empty)){flex:1.15}#vStar{font-size:16px}
 #cMoney b{font-weight:normal;transition:transform .12s}#cMoney b.pop{transform:scale(1.25);color:var(--pkd)}
 #game{grid-area:game;position:relative;overflow:hidden;border-radius:20px}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
@@ -78,14 +78,14 @@ button:focus-visible{outline:3px solid #3b7bd9;outline-offset:2px}
  <div id="hud">
   <div class="chip" id="cMoney">💰 <b id="vMoney">0</b></div>
   <div class="chip" id="cRate">⏱ <span id="vRate">0/초</span></div>
-  <div class="chip" id="cGem">💎 <span id="vGem">0</span></div>
+  <div class="chip" id="cGem">💎 <span id="vGem">0</span><span id="vStar"></span></div>
  </div>
  <div id="game"><canvas id="cv" aria-label="젤리 공장 화면. 하늘을 누르면 과일이 떨어져요"></canvas></div>
  <div id="panel">
   <div id="tabs" role="tablist">
    <button data-t="up" class="on">⬆️ 업그레이드<span class="dot" id="dUp"></span></button>
    <button data-t="mgr">🦎 매니저<span class="dot" id="dMgr"></span></button>
-   <button data-t="new">🏭 새 공장</button>
+   <button data-t="new">🏭 새 공장<span class="dot" id="dNew"></span></button>
    <button data-t="shop">🛍️ 상점</button>
   </div>
   <div id="body"></div>
