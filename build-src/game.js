@@ -1,12 +1,13 @@
 'use strict';
 // ===== 말랑 젤리 공장 =====
-const GAME_VER='1.1';
+const GAME_VER='1.2';
 const SAVE_KEY='jellyFactory.save';
-const SAVE_V=2;            // 저장 형식 버전. 형식을 바꾸면 올리고 MIGRATE에 옮기는 함수를 적어요.
+const SAVE_V=3;            // 저장 형식 버전. 형식을 바꾸면 올리고 MIGRATE에 옮기는 함수를 적어요.
 const MIGRATE={            // MIGRATE[n](s): 버전 n 저장을 n+1 형식으로 바꿔요. 못 옮기면 null을 돌려주면 초기화돼요.
- 1:s=>{s.fac=0;s.stars=0;s.runEarned=+s.earned||0;return s} // 1.1: 새 공장 이사(지금까지 번 돈은 이번 공장 몫으로)
+ 1:s=>{s.fac=0;s.stars=0;s.runEarned=+s.earned||0;return s}, // 1.1: 새 공장 이사(지금까지 번 돈은 이번 공장 몫으로)
+ 2:s=>{s.sp=+s.stars||0;s.perk={};s.cos={};return s} // 1.2: 별 상점(지금까지 모은 별만큼 쓸 별을 줌)
 };
-const OFFLINE_MAX=3*3600;  // 자리 비운 동안 최대 3시간치
+const offMax=()=>(3+(S.perk.off||0))*3600;  // 자리 비운 동안 최대 3시간치 + 별 상점 '콩이 야근'
 const W=400,H=640;
 const $=id=>document.getElementById(id);
 const cv=$('cv'),cx=cv.getContext('2d');
@@ -24,14 +25,16 @@ function fmt(n){
 }
 
 // ---------- 저장 ----------
-function fresh(){return{v:SAVE_V,coins:0,gems:5,earned:0,lv:{drop:1,wash:1,mix:1,mold:1,belt:1,truck:1},mgr:0,wh:0,whV:0,boost:0,sound:1,last:Date.now(),tut:0,taps:0,fac:0,stars:0,runEarned:0}}
+function fresh(){return{v:SAVE_V,coins:0,gems:5,earned:0,lv:{drop:1,wash:1,mix:1,mold:1,belt:1,truck:1},mgr:0,wh:0,whV:0,boost:0,sound:1,last:Date.now(),tut:0,taps:0,fac:0,stars:0,runEarned:0,sp:0,perk:{},cos:{},goldT:0}}
 let S,saveNote='';
 function num(v,d,min){v=+v;return isFinite(v)&&v>=(min||0)?v:d}
 function fixSave(s){
  const f=fresh();
  if(!s||typeof s!=='object')return f;
  const o={v:SAVE_V};
- for(const k of['coins','gems','earned','wh','whV','boost','tut','taps','runEarned'])o[k]=num(s[k],f[k]);
+ for(const k of['coins','gems','earned','wh','whV','boost','tut','taps','runEarned','goldT'])o[k]=num(s[k],f[k]);
+ o.sp=Math.floor(num(s.sp,0));o.perk={};for(const q of PERKS)o.perk[q.k]=Math.min(q.max,Math.floor(num(s.perk&&s.perk[q.k],0)));
+ o.cos={};for(const q of COS){const v=s.cos&&s.cos[q.k];o.cos[q.k]=v===1||v===2?v:0}
  o.fac=Math.min(999,Math.floor(num(s.fac,0)));o.stars=Math.floor(num(s.stars,0));
  o.mgr=Math.floor(num(s.mgr,0));o.sound=s.sound===0?0:1;o.last=num(s.last,Date.now());
  o.lv={};for(const k in f.lv)o.lv[k]=Math.max(1,Math.min(5000,Math.floor(num(s.lv&&s.lv[k],1,1))));
@@ -78,14 +81,14 @@ const beltV=L=>Math.min(900,120*(1+.1*(L-1))*Math.pow(2,msCount(L)));
 const truckCap=L=>10+4*(L-1);
 const whCap=L=>20+8*(L-1);
 const tripT=L=>Math.max(1.2,6/Math.pow(2,msCount(L))/(1+.04*(L-1)));
-const mgrInt=L=>Math.max(.25,2.5/((1+.1*(L-1))*Math.pow(2,msCount(L)+msCount(S.lv.drop))));
+const mgrInt=L=>Math.max(.2,2.5/((1+.5*(S.perk.mgr||0))*(1+.1*(L-1))*Math.pow(2,msCount(L)+msCount(S.lv.drop))));
 const LOAD_T=.05;
 // ---------- 공장(테마)·별 ----------
 const fm=()=>Math.pow(10,S.fac);           // 공장이 바뀔 때마다 값·비용 10배(큰 숫자 재미)
 const starMult=()=>1+.25*S.stars;          // 별 1개 = 모든 수익 +25%
 const goal=()=>1e7*fm();                   // 이 공장에서 이만큼 벌면 이사 가능
 function starsFor(e){return e>=goal()?Math.floor(3*Math.sqrt(e/goal())):0}
-function jellyValue(){const l=S.lv;return 2*(1+.1*(l.drop-1))*(1+.2*(l.wash+l.mix+l.mold-3))*fm()*starMult()}
+function jellyValue(){const l=S.lv;return 2*(1+.1*(l.drop-1))*(1+.2*(l.wash+l.mix+l.mold-3))*fm()*starMult()*(golden()?5:1)}
 function costN(base,L,n){return fm()*base*Math.pow(1.15,L-1)*(Math.pow(1.15,n)-1)/.15}
 function maxN(base,L,c){const c0=fm()*base*Math.pow(1.15,L-1);return Math.max(1,Math.floor(Math.log(c*.15/c0+1)/Math.log(1.15)))}
 let buyMode=1; // 1, 10, 0=MAX
@@ -111,6 +114,26 @@ function shownRate(){
  return Math.min(m,d)*jellyValue()*(boosting()?2:1);
 }
 const boosting=()=>S.boost>Date.now();
+const golden=()=>S.goldT>Date.now();
+// ---------- 별 상점 ----------
+// 별(S.stars)은 모은 개수라 수익 배율은 줄지 않고, 쓸 별(S.sp)만 줄어요.
+const PERKS=[
+ {k:'start',ic:'💰',n:'출발 자금',max:5,cost:L=>L+1,d:L=>L?`이사하면 ${fmt(startCoins(L,1))}×공장 배율 코인 들고 시작`:'이사할 때 코인을 들고 가요'},
+ {k:'lv',ic:'🏗️',n:'튼튼한 기계',max:2,cost:L=>[3,6][L],d:L=>`이사하면 모든 강화 Lv.${START_LV[L]}부터 (다음: Lv.${START_LV[Math.min(2,L+1)]})`},
+ {k:'mgr',ic:'🦎',n:'콩이 특훈',max:5,cost:L=>L+2,d:L=>`콩이가 늘 ×${(1+.5*L).toFixed(1)} 빠르게 (다음 ×${(1.5+.5*L).toFixed(1)})`},
+ {k:'off',ic:'🌙',n:'콩이 야근',max:5,cost:L=>L+1,d:L=>`자리 비운 동안 최대 ${3+L}시간 (다음 ${4+L}시간)`},
+ {k:'bal',ic:'🎈',n:'풍선 부르기',max:4,cost:L=>L+1,d:L=>`황금 풍선이 ${Math.round((1/Math.pow(.8,L)-1)*100)}% 더 자주 와요`}
+];
+const START_LV=[1,10,25];
+const startCoins=(L,f)=>L?2000*Math.pow(3,L-1)*(f||1):0;
+const COS=[
+ {k:'rainbow',ic:'🌈',n:'무지개 벨트',cost:2,d:'벨트가 무지개색으로 반짝여요'},
+ {k:'cat',ic:'🐱',n:'고양이 트럭',cost:2,d:'트럭에 고양이 귀와 수염이 생겨요'},
+ {k:'crown',ic:'👑',n:'콩이 왕관',cost:1,d:'안전모 대신 반짝이는 왕관'},
+ {k:'heart',ic:'💖',n:'하트 팡팡',cost:1,d:'팔고 올 때마다 하트가 퐁퐁'},
+ {k:'twinkle',ic:'✨',n:'반짝 꼬리',cost:1,d:'떨어지는 재료에 반짝이 꼬리'}
+];
+const cosOn=k=>S.cos[k]===2;
 
 // ---------- 소리 ----------
 let AC=null;
@@ -237,19 +260,21 @@ function sell(){
  floats.push({x:350,y:520,txt:'+'+fmt(v),t:0,c:'#d08a00',sz:24});
  const cr=$('cMoney').getBoundingClientRect(),gr=cv.getBoundingClientRect(),ex=(cr.left+30-gr.left-view.ox)/view.s,ey=(cr.top+cr.height/2-gr.top-view.oy)/view.s;
  for(let i=0;i<Math.min(12,3+Math.log2(v+1));i++)parts.push({k:'coin',x:380,y:560,t:-i*.05,sx:Math.min(380,(view.w-view.ox)/view.s-20),sy:560,ex,ey});
+ if(cosOn('heart'))for(let i=0;i<6;i++)parts.push({k:'heart',x:340+Math.random()*40,y:550,vx:(Math.random()-.5)*60,vy:-60-Math.random()*60,t:-i*.06});
  snd('coin');
 }
 function addCoins(v){S.coins+=v;S.earned+=v;S.runEarned+=v;const b=$('vMoney');b.classList.add('pop');setTimeout(()=>b.classList.remove('pop'),150)}
 function sparkle(x,y,n){for(let i=0;i<n;i++)parts.push({k:'star',x,y,vx:(Math.random()-.5)*120,vy:-60-Math.random()*80,t:0})}
 function updateParts(dt){
- for(const p of parts){p.t+=dt;if(p.k==='star'){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=200*dt}}
- parts=parts.filter(p=>p.k==='coin'?p.t<.8:p.t<.7);
+ for(const p of parts){p.t+=dt;if(p.k==='star'||p.k==='heart'){if(p.t>0){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=(p.k==='star'?200:-20)*dt}}}
+ if(cosOn('twinkle'))for(const f of fruits)if(f.vy>150&&Math.random()<.08)parts.push({k:'tw',x:f.x,y:f.y-6,t:0});
+ parts=parts.filter(p=>p.k==='coin'?p.t<.8:p.k==='heart'?p.t<1.2:p.t<.7);
  for(const f of floats){f.t+=dt;f.y-=30*dt}
  floats=floats.filter(f=>f.t<1.6);
  for(const c of clouds){c.x+=c.s*8*dt;if(c.x>W+260)c.x=-260}
  // 황금 풍선 과일 (누르면 보석)
  goldNextT-=dt;
- if(!gold&&goldNextT<=0){gold={x:-30,y:30+Math.random()*50,t:0};goldNextT=50+Math.random()*40}
+ if(!gold&&goldNextT<=0){gold={x:-30,y:30+Math.random()*50,t:0};goldNextT=(50+Math.random()*40)*Math.pow(.8,S.perk.bal||0)}
  if(gold){gold.t+=dt;gold.x+=45*dt;if(gold.x>W+40)gold=null}
 }
 
@@ -284,6 +309,7 @@ function drawFruit(c,x,y,t,stage,rot,s){
  }
  c.restore();
 }
+function heart(c,x,y,r){c.fillStyle='#ff6fa5';c.beginPath();c.moveTo(x,y+r);c.bezierCurveTo(x-r*1.6,y-r*.2,x-r*.6,y-r*1.4,x,y-r*.5);c.bezierCurveTo(x+r*.6,y-r*1.4,x+r*1.6,y-r*.2,x,y+r);c.fill()}
 function star(c,x,y,r,col){c.fillStyle=col;c.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr2=i%2?r*.45:r;c.lineTo(x+Math.cos(a)*rr2,y+Math.sin(a)*rr2)}c.fill()}
 function txt(c,s,x,y,sz,col,al,stroke){c.font=`${sz}px Jua, "Apple SD Gothic Neo", sans-serif`;c.textAlign=al||'center';c.textBaseline='middle';if(stroke){c.lineWidth=4;c.strokeStyle=stroke;c.lineJoin='round';c.strokeText(s,x,y)}c.fillStyle=col;c.fillText(s,x,y)}
 function drawBG(c){
@@ -317,7 +343,7 @@ function drawBelt(c){
  c.lineCap='round';c.lineJoin='round';
  c.strokeStyle='#6f6a7a';c.lineWidth=20;c.beginPath();PATH.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.stroke();
  c.strokeStyle='#9b97a6';c.lineWidth=14;c.stroke();
- c.strokeStyle='#c5c1ce';c.lineWidth=14;c.setLineDash([6,8]);c.lineDashOffset=-beltOff;c.stroke();c.setLineDash([]);
+ if(cosOn('rainbow')){const g=c.createLinearGradient(0,0,W,0);for(let i=0;i<=6;i++)g.addColorStop(i/6,`hsl(${(i*60+time*90)%360},90%,72%)`);c.strokeStyle=g}else c.strokeStyle='#c5c1ce';c.lineWidth=14;c.setLineDash([6,8]);c.lineDashOffset=-beltOff;c.stroke();c.setLineDash([]);
 }
 function drawItems(c){for(const it of items){if(it.inM!==null)continue;const[x,y]=pos(it.s);const b=Math.sin(it.wob*10)*.8;drawFruit(c,x,y-8+b,it.t,it.stage,0,1)}}
 function face(c,x,y,happy){
@@ -366,7 +392,10 @@ function drawTruck(c){
  c.fillStyle='rgba(0,0,0,.15)';el(c,0,2,50,6);
  c.fillStyle='#fff8ec';c.strokeStyle='#c98a55';c.lineWidth=3;rr(c,-50,-50,62,40,8);c.fill();c.stroke();
  const sh=Math.min(6,Math.ceil(truck.n/cap*6));for(let i=0;i<sh;i++)drawFruit(c,-38+(i%3)*18,-20-Math.floor(i/3)*14,(i+2)%5,3,0,.7);
- c.fillStyle=TH().cab[0];c.strokeStyle=TH().cab[1];rr(c,12,-40,38,30,10);c.fill();c.stroke();
+ c.fillStyle=TH().cab[0];c.strokeStyle=TH().cab[1];
+ if(cosOn('cat')){for(const ex of[18,40]){c.beginPath();c.moveTo(ex-6,-38);c.lineTo(ex,-50);c.lineTo(ex+6,-38);c.closePath();c.fill();c.stroke()}}
+ rr(c,12,-40,38,30,10);c.fill();c.stroke();
+ if(cosOn('cat')){c.strokeStyle='#3b2414';c.lineWidth=1.2;for(const d of[-2,2])ln(c,44,-17,54,-17+d*2);}
  c.fillStyle='#d8f1ff';rr(c,26,-36,18,12,4);c.fill();
  c.fillStyle='#3b2414';el(c,40,-21,1.8,2.2);el(c,32,-21,1.8,2.2);c.fillStyle='rgba(255,110,120,.6)';el(c,46,-17,3,2);
  c.fillStyle='#ffe066';el(c,49,-14,3,3);
@@ -388,8 +417,9 @@ function drawManager(c){
  c.fillStyle='#ff5a6e';el(c,135,y-24+mgrPress*3,9,4);
  c.save();c.translate(x-6,y-1);c.scale(.62,.62);
  gecko(c,'crested',time*20,false,mgrPress>.5?'blink':'',EVO.crested[0].p);
- // 안전모
- c.fillStyle='#ffd23f';c.beginPath();c.arc(32,-40,15,Math.PI,0);c.fill();c.fillRect(14,-41,36,4);
+ if(cosOn('crown')){c.fillStyle='#ffd23f';c.beginPath();c.moveTo(18,-42);c.lineTo(20,-62);c.lineTo(27,-50);c.lineTo(33,-66);c.lineTo(39,-50);c.lineTo(46,-62);c.lineTo(48,-42);c.closePath();c.fill();c.fillStyle='#ff5a8a';el(c,33,-48,3,3);c.fillStyle='#7fd0ff';el(c,23,-46,2,2);el(c,43,-46,2,2)}
+ else{ // 안전모
+ c.fillStyle='#ffd23f';c.beginPath();c.arc(32,-40,15,Math.PI,0);c.fill();c.fillRect(14,-41,36,4);}
  c.restore();
  txt(c,'Lv.'+S.mgr,70,y+18,11,'#7a5a40');
  if(mgrPress>.6)txt(c,'영차!',118,y-56,14,'#e0608f');
@@ -400,6 +430,8 @@ function drawParts(c){
   else if(p.k==='coin'){if(p.t<0)continue;const t=p.t/.8,x=p.sx+(p.ex-p.sx)*t,y=p.sy+(p.ey-p.sy)*t-Math.sin(t*Math.PI)*120;c.fillStyle='#ffc83d';el(c,x,y,7,7);c.fillStyle='#ffe58a';el(c,x-1,y-1,4,4)}
   else if(p.k==='pf'){c.globalAlpha=1-p.t/.7;c.strokeStyle=p.c;c.lineWidth=2;c.beginPath();c.arc(p.x,p.y-8,6+p.t*30,0,7);c.stroke();c.globalAlpha=1}
   else if(p.k==='hop'){const t=p.t/.7;drawFruit(c,p.x,p.y+t*60-Math.sin(t*Math.PI)*30,0,3,0,.6)}
+  else if(p.k==='heart'){if(p.t<0)continue;c.globalAlpha=Math.max(0,1-p.t/1.2);heart(c,p.x,p.y,7);c.globalAlpha=1}
+  else if(p.k==='tw'){c.globalAlpha=1-p.t/.7;star(c,p.x,p.y,3.5,'hsl('+((time*200+p.x)%360)+',100%,80%)');c.globalAlpha=1}
   else if(p.k==='rip'){c.globalAlpha=1-p.t/.7;c.strokeStyle='#fff';c.lineWidth=3;c.beginPath();c.arc(p.x,p.y,8+p.t*40,0,7);c.stroke();c.globalAlpha=1}
  }
  for(const f of floats){c.globalAlpha=Math.min(1,(1.6-f.t)*2);txt(c,f.txt,f.x,f.y,f.sz||18,f.c,'center','#fff');c.globalAlpha=1}
@@ -428,6 +460,7 @@ function draw(){
  drawBG(c);drawFunnel(c);
  for(const f of fruits){if(f.spill)c.globalAlpha=Math.max(0,f.life/1.6);drawFruit(c,f.x,f.y,f.t,0,f.rot,1);c.globalAlpha=1}
  drawBelt(c);drawManager(c);drawItems(c);drawMachines(c);drawWarehouse(c);drawTruck(c);drawGold(c);drawParts(c);drawTut(c);
+ if(golden())txt(c,`🌟 황금 시간 ×5 ${Math.ceil((S.goldT-Date.now())/1000)}초`,W-8,32,14,'#d08a00','right','#fff');
  if(boosting()){txt(c,`⚡ 2배 속도 ${Math.ceil((S.boost-Date.now())/1000)}초`,W-8,14,14,'#e0608f','right','#fff')}
 }
 
@@ -460,7 +493,7 @@ function tapDrop(x,y){
 cv.addEventListener('pointerdown',e=>{
  audio();e.preventDefault();
  const[x,y]=toWorld(e);
- if(gold&&Math.hypot(x-gold.x,y-gold.y)<30){const g=1+(Math.random()<.3?1:0);S.gems+=g;floats.push({x:gold.x,y:gold.y,txt:'💎+'+g,t:0,c:'#3c8ad6',sz:20});sparkle(gold.x,gold.y,8);gold=null;snd('gem');save();return}
+ if(gold&&Math.hypot(x-gold.x,y-gold.y)<30){const g=1+(Math.random()<.3?1:0);S.gems+=g;let tx='💎+'+g;if(Math.random()<.1){S.stars++;S.sp++;tx+=' ⭐+1'}floats.push({x:gold.x,y:gold.y,txt:tx,t:0,c:'#3c8ad6',sz:20});sparkle(gold.x,gold.y,8);gold=null;snd('gem');save();return}
  const h=hitMachine(x,y);
  if(h==='mgr'){setTab('mgr');return}
  if(h){setTab('up');const row=document.querySelector(`.row[data-k="${h}"]`);if(row){row.scrollIntoView({block:'nearest',behavior:'smooth'});row.classList.remove('hl');void row.offsetWidth;row.classList.add('hl')}return}
@@ -503,22 +536,35 @@ function render(){
   B.innerHTML=`<p class="big" style="font-size:16px">${chain}</p>
    <div class="row" style="grid-template-columns:42px 1fr"><div class="ic">⭐</div><div><div class="nm">모은 별 <span id="nStars"></span></div><div class="ds" id="nStarDs"></div></div></div>
    <div class="row"><div class="ic">${THEMES[(S.fac+1)%3].ic}</div><div><div class="nm">${jo(facName(S.fac+1),'으로')} 이사</div><div class="ds" id="nDs"></div><div class="ms"><i id="nMs"></i></div></div><button class="buy" id="bMove"></button></div>
-   <p class="note">이사하면 돈과 기계 레벨은 처음부터예요.<br>💎 보석, ⭐ 별, 매니저 콩이(Lv.1)는 그대로 데려가요.<br>별 1개마다 모든 수익이 +25%! 목표보다 많이 벌고 이사할수록 별을 더 받아요.</p>`;
+   <p class="note">이사하면 돈과 기계 레벨은 처음부터예요.<br>💎 보석, ⭐ 별, 별 상점 능력, 매니저 콩이(Lv.1)는 그대로 데려가요.<br>별 1개마다 모든 수익이 +25%! 목표보다 많이 벌고 이사할수록 별을 더 받아요.</p>`;
   $('bMove').addEventListener('click',askMove);
+ }else if(tab==='star'){
+  B.innerHTML=`<p class="big">쓸 수 있는 별 ⭐ <b id="sSp"></b></p>
+   <p class="note" id="sNote"></p>
+   <p class="note" style="color:var(--ink);font-size:16px;margin-top:10px">🔧 영원히 남는 능력</p>`+
+   PERKS.map(q=>`<div class="row" data-p="${q.k}"><div class="ic">${q.ic}</div><div><div class="nm">${q.n}<small></small></div><div class="ds"></div></div><button class="buy"></button></div>`).join('')+
+   `<p class="note" style="color:var(--ink);font-size:16px;margin-top:10px">🎨 꾸미기 (한 번 사면 켜고 끌 수 있어요)</p>`+
+   COS.map(q=>`<div class="row" data-c="${q.k}"><div class="ic">${q.ic}</div><div><div class="nm">${q.n}</div><div class="ds">${q.d}</div></div><button class="buy"></button></div>`).join('');
+  B.querySelectorAll('[data-p] .buy').forEach(b=>b.addEventListener('click',()=>buyPerk(b.closest('.row').dataset.p)));
+  B.querySelectorAll('[data-c] .buy').forEach(b=>b.addEventListener('click',()=>buyCos(b.closest('.row').dataset.c)));
  }else{
   B.innerHTML=`<div class="row"><div class="ic">⚡</div><div><div class="nm">2배 속도 3분</div><div class="ds">공장 전체가 3분 동안 2배로 돌아가요</div></div><button class="buy gem" id="bBoost">💎 5</button></div>
+   <div class="row"><div class="ic">🌟</div><div><div class="nm">황금 시간 30초</div><div class="ds">30초 동안 만든 것이 모두 5배 값이에요</div></div><button class="buy gem" id="bGold">💎 4</button></div>
    <div class="row"><div class="ic">💰</div><div><div class="nm">돈 상자</div><div class="ds" id="bxDs"></div></div><button class="buy gem" id="bBox">💎 10</button></div>
    <p class="note">💎 보석은 하늘에 가끔 날아오는 황금 풍선을 누르면 생겨요.</p>
    <div class="row"><div class="ic">🔊</div><div><div class="nm">효과음</div></div><button class="buy" id="bSnd"></button></div>
    <div class="row"><div class="ic">🔄</div><div><div class="nm">처음부터 다시</div><div class="ds">공장을 새로 시작해요</div></div><button class="buy" id="bReset" style="background:#bba">다시</button></div>
    <p class="note ver">말랑 젤리 공장 v${GAME_VER}</p>`;
   $('bBoost').addEventListener('click',()=>{if(S.gems<5)return toast('보석이 모자라요');S.gems-=5;S.boost=Math.max(Date.now(),S.boost)+180000;snd('buy');save();toast('⚡ 3분 동안 2배 속도!')});
+  $('bGold').addEventListener('click',()=>{if(S.gems<4)return toast('보석이 모자라요');S.gems-=4;S.goldT=Math.max(Date.now(),S.goldT)+30000;snd('gem');save();toast('🌟 30초 동안 5배!')});
   $('bBox').addEventListener('click',()=>{const v=boxValue();if(S.gems<10)return toast('보석이 모자라요');S.gems-=10;addCoins(v);snd('coin');save();toast('💰 '+fmt(v)+' 코인!')});
   $('bSnd').addEventListener('click',()=>{S.sound=S.sound?0:1;save();refresh()});
   $('bReset').addEventListener('click',()=>msg('처음부터 다시?','<p>공장을 새로 시작해요. 돈·레벨·매니저·별·보석이 모두 사라지고 과일 공장으로 돌아가요.</p>',[['그만두기',null],['다시 시작',()=>{S=fresh();S.tut=1;items=[];fruits=[];truck.n=0;truck.v=0;M.forEach(m=>m.cur=null);save();setTab('up')}]]));
  }
  refresh();
 }
+function buyPerk(k){const q=PERKS.find(q=>q.k===k),L=S.perk[k]||0;if(L>=q.max)return;const c=q.cost(L);if(S.sp<c)return toast('별이 모자라요. 이사하면 별을 받아요!');S.sp-=c;S.perk[k]=L+1;snd('gem');toast(`${q.ic} ${q.n} Lv.${L+1}!`);save();refresh()}
+function buyCos(k){const q=COS.find(q=>q.k===k),v=S.cos[k];if(!v){if(S.sp<q.cost)return toast('별이 모자라요. 이사하면 별을 받아요!');S.sp-=q.cost;S.cos[k]=2;snd('gem');toast(`${q.ic} ${q.n} 켜졌어요!`)}else{S.cos[k]=v===2?1:2;snd('pop')}save();refresh()}
 function askMove(){
  const g=starsFor(S.runEarned);if(!g)return toast('조금만 더 벌면 이사할 수 있어요!');
  const nx=S.fac+1;
@@ -527,8 +573,8 @@ function askMove(){
 }
 function doMove(){
  const g=starsFor(S.runEarned);if(!g)return;
- S.fac++;S.stars+=g;S.gems+=3;S.coins=0;S.runEarned=0;S.wh=0;S.whV=0;
- for(const k in S.lv)S.lv[k]=1;
+ S.fac++;S.stars+=g;S.sp+=g;S.gems+=3;S.coins=startCoins(S.perk.start||0,fm());S.runEarned=0;S.wh=0;S.whV=0;
+ for(const k in S.lv)S.lv[k]=START_LV[S.perk.lv||0];
  if(S.mgr)S.mgr=1;
  items=[];fruits=[];truck.st='dock';truck.x=330;truck.n=0;truck.v=0;truck.idle=0;truck.wait=0;M.forEach(m=>{m.cur=null;m.t=0});
  save();setTab('up');snd('gem');
@@ -539,7 +585,8 @@ function doMove(){
 function boxValue(){return Math.max(200,Math.max(autoRate(),shownRate())*3600)}
 function refresh(){
  $('vMoney').textContent=fmt(S.coins);$('vGem').textContent=S.gems;$('vStar').textContent=S.stars?' ⭐'+S.stars:'';
- $('dNew').classList.toggle('show',tab!=='new'&&starsFor(S.runEarned)>0);$('vRate').textContent=fmt(shownRate())+'/초';
+ $('dNew').classList.toggle('show',tab!=='new'&&starsFor(S.runEarned)>0);
+ $('dStar').classList.toggle('show',tab!=='star'&&(PERKS.some(q=>(S.perk[q.k]||0)<q.max&&S.sp>=q.cost(S.perk[q.k]||0))||COS.some(q=>!S.cos[q.k]&&S.sp>=q.cost)));$('vRate').textContent=fmt(shownRate())+'/초';
  const B=$('body'),sk=slowest();
  let canUp=false;for(const k of UPK)if(S.coins>=costN(UP[k].base,S.lv[k],1))canUp=true;
  $('dUp').classList.toggle('show',canUp&&tab!=='up');
@@ -564,10 +611,18 @@ function refresh(){
   $('nStars').textContent=S.stars+'개';$('nStarDs').textContent=`모든 수익 ×${starMult().toFixed(2)} (별 1개 = +25%)`;
   $('nDs').textContent=`이 공장에서 번 돈 ${fmt(S.runEarned)} / ${fmt(G)}`+(g?` · 지금 이사하면 ⭐ ${g}개`:'');
   $('nMs').style.width=Math.min(100,S.runEarned/G*100)+'%';b.disabled=!g;b.innerHTML=g?`이사하기<small>⭐ +${g}</small>`:`${Math.floor(Math.min(1,S.runEarned/G)*100)}%<small>모으는 중</small>`;
+ }else if(tab==='star'){
+  const sp=$('sSp');if(!sp)return;sp.textContent=S.sp;
+  $('sNote').textContent=S.stars?`모은 별 ${S.stars}개 덕분에 모든 수익 ×${starMult().toFixed(2)}. 별을 써도 이 배율은 그대로예요!`:'새 공장으로 이사하면 별을 받아요. 황금 풍선에서도 가끔 나와요!';
+  for(const q of PERKS){const row=B.querySelector(`[data-p="${q.k}"]`);const L=S.perk[q.k]||0,b=row.querySelector('.buy');
+   row.querySelector('small').textContent=` Lv.${L}/${q.max}`;row.querySelector('.ds').textContent=q.d(L);
+   if(L>=q.max){b.disabled=true;b.innerHTML='최고<small>다 배웠어요</small>'}else{const c=q.cost(L);b.disabled=S.sp<c;b.innerHTML=`⭐ ${c}<small>배우기</small>`}}
+  for(const q of COS){const b=B.querySelector(`[data-c="${q.k}"] .buy`),v=S.cos[q.k];
+   if(!v){b.disabled=S.sp<q.cost;b.innerHTML=`⭐ ${q.cost}<small>사기</small>`;b.style.background=''}else{b.disabled=false;b.innerHTML=v===2?'켜짐<small>누르면 끄기</small>':'꺼짐<small>누르면 켜기</small>';b.style.background=v===2?'#7fd6b0':'#bba'}}
  }else if(tab==='shop'){
   const s=$('bSnd');if(s)s.textContent=S.sound?'켜짐':'꺼짐';
   const d=$('bxDs');if(d)d.textContent=`지금 1시간 동안 버는 만큼(${fmt(boxValue())}) 바로 받아요`;
-  const bb=$('bBoost');if(bb)bb.disabled=S.gems<5;const bx=$('bBox');if(bx)bx.disabled=S.gems<10;
+  const bb=$('bBoost');if(bb)bb.disabled=S.gems<5;const bx=$('bBox');if(bx)bx.disabled=S.gems<10;const bg=$('bGold');if(bg)bg.disabled=S.gems<4;
  }
 }
 function buy(k){
@@ -596,11 +651,11 @@ function msg(title,html,btns){
 
 // ---------- 자리 비운 동안 ----------
 function offline(sec){
- sec=Math.min(OFFLINE_MAX,sec);if(sec<60)return;
+ sec=Math.min(offMax(),sec);if(sec<60)return;
  const v=autoRate()*sec;
  if(v<=0){if(!S.mgr&&sec>300&&S.earned>0)msg('다녀왔어요?','<p>매니저 콩이를 고용하면 자리 비운 동안에도 공장이 돌아가요!</p>',[['좋아요',()=>setTab('mgr')]]);return}
  const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60);
- msg('어서 와요!',`<p>${h?h+'시간 ':''}${m}분 동안 콩이가 공장을 지켰어요.</p><p class="big">💰 ${fmt(v)} 코인을 벌었어요!</p>${sec>=OFFLINE_MAX?'<p class="ver">(최대 3시간까지 쌓여요)</p>':''}`,
+ msg('어서 와요!',`<p>${h?h+'시간 ':''}${m}분 동안 콩이가 공장을 지켰어요.</p><p class="big">💰 ${fmt(v)} 코인을 벌었어요!</p>${sec>=offMax()?`<p class="ver">(최대 ${offMax()/3600}시간까지 쌓여요)</p>`:''}`,
   [['받기',()=>{addCoins(v);snd('coin');save()}],['💎3 두 배로',()=>{if(S.gems>=3){S.gems-=3;addCoins(v*2)}else{addCoins(v);toast('보석이 모자라 그냥 받았어요')}snd('coin');save()},'gem']]);
 }
 let hiddenAt=0;
