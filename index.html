@@ -189,12 +189,13 @@ function snake(c,t,run,mode,s){
 
 'use strict';
 // ===== 말랑 젤리 공장 =====
-const GAME_VER='1.3';
+const GAME_VER='1.4';
 const SAVE_KEY='jellyFactory.save';
-const SAVE_V=3;            // 저장 형식 버전. 형식을 바꾸면 올리고 MIGRATE에 옮기는 함수를 적어요.
+const SAVE_V=4;            // 저장 형식 버전. 형식을 바꾸면 올리고 MIGRATE에 옮기는 함수를 적어요.
 const MIGRATE={            // MIGRATE[n](s): 버전 n 저장을 n+1 형식으로 바꿔요. 못 옮기면 null을 돌려주면 초기화돼요.
  1:s=>{s.fac=0;s.stars=0;s.runEarned=+s.earned||0;return s}, // 1.1: 새 공장 이사(지금까지 번 돈은 이번 공장 몫으로)
- 2:s=>{s.sp=+s.stars||0;s.perk={};s.cos={};return s} // 1.2: 별 상점(지금까지 모은 별만큼 쓸 별을 줌)
+ 2:s=>{s.sp=+s.stars||0;s.perk={};s.cos={};return s}, // 1.2: 별 상점(지금까지 모은 별만큼 쓸 별을 줌)
+ 3:s=>{if(s.lv)s.lv.store=s.lv.truck||1;return s} // 1.4: 창고를 트럭과 따로 강화(창고 레벨은 지금 트럭 레벨로 시작)
 };
 const offMax=()=>(3+(S.perk.off||0))*3600;  // 자리 비운 동안 최대 3시간치 + 별 상점 '콩이 야근'
 const W=400,H=640;
@@ -214,7 +215,7 @@ function fmt(n){
 }
 
 // ---------- 저장 ----------
-function fresh(){return{v:SAVE_V,coins:0,gems:5,earned:0,lv:{drop:1,wash:1,mix:1,mold:1,pack:1,belt:1,truck:1},mgr:0,wh:0,whV:0,boost:0,sound:1,last:Date.now(),tut:0,taps:0,fac:0,stars:0,runEarned:0,sp:0,perk:{},cos:{},goldT:0}}
+function fresh(){return{v:SAVE_V,coins:0,gems:5,earned:0,lv:{drop:1,wash:1,mix:1,mold:1,pack:1,belt:1,store:1,truck:1},mgr:0,wh:0,whV:0,boost:0,sound:1,last:Date.now(),tut:0,taps:0,fac:0,stars:0,runEarned:0,sp:0,perk:{},cos:{},goldT:0}}
 let S,saveNote='';
 function num(v,d,min){v=+v;return isFinite(v)&&v>=(min||0)?v:d}
 function fixSave(s){
@@ -257,7 +258,8 @@ const UP={
  mold:{n:'젤리 틀',ic:'🍮',base:60,d:L=>`${(1/procT(2,L)).toFixed(1)}개/초 · ${TH().prod} 값 +${Math.round(mval(L)*100)}%`,ms:'2배 빠르게'},
  pack:{n:'포장기',ic:'🎁',base:150,d:L=>`${(1/procT(3,L)).toFixed(1)}개/초 · 포장하면 값 ×${packMult(L).toFixed(2)}`,ms:'2배 빠르게'},
  belt:{n:'벨트',ic:'➡️',base:25,d:L=>`${(beltV(L)/GAP).toFixed(1)}개/초 실어 날라요`,ms:'2배 빠르게'},
- truck:{n:'트럭·창고',ic:'🚚',base:40,d:L=>`트럭 ${truckCap(L)}개 · 창고 ${whCap(L)}개 · 왕복 ${tripT(L).toFixed(1)}초`,ms:'왕복 2배 빠르게'}
+ store:{n:'창고',ic:'🏠',base:30,d:L=>`창고 ${whCap(L)}개 · 트럭에 싣기 ${Math.round(1/loadT(L))}개/초`,ms:'싣기 2배 빠르게'},
+ truck:{n:'트럭',ic:'🚚',base:40,d:L=>`한 번에 ${truckCap(L)}개 · 왕복 ${tripT(L).toFixed(1)}초`,ms:'왕복 2배 빠르게'}
 };
 const UPK0=Object.keys(UP);
 const upKeys=()=>UPK0.filter(k=>k!=='pack'||NM===4);
@@ -274,11 +276,11 @@ const truckCap=L=>10+4*(L-1);
 const whCap=L=>20+8*(L-1);
 const tripT=L=>Math.max(1.2,6/Math.pow(2,msCount(L))/(1+.04*(L-1)));
 const mgrInt=L=>Math.max(.2,2.5/((1+.5*(S.perk.mgr||0))*(1+.1*(L-1))*Math.pow(2,msCount(L)+msCount(S.lv.drop))));
-const LOAD_T=.05;
+const loadT=L=>.05/((1+.1*(L-1))*Math.pow(2,msCount(L)));
 // ---------- 공장(테마)·별 ----------
 const fm=()=>Math.pow(10,S.fac);           // 공장이 바뀔 때마다 값·비용 10배(큰 숫자 재미)
 const starMult=()=>1+.25*S.stars;          // 별 1개 = 모든 수익 +25%
-const goal=()=>3e7*fm()*Math.pow(2.3,S.fac)*(S.fac>=3?20:1);   // 이 공장에서 이만큼 벌면 이사 가능(공장마다 값은 10배, 목표는 더 크게)
+const goal=()=>5e7*fm()*Math.pow(2.3,S.fac)*(S.fac>=3?20:1);   // 이 공장에서 이만큼 벌면 이사 가능(공장마다 값은 10배, 목표는 더 크게)
 function starsFor(e){return e>=goal()?Math.floor(3*Math.sqrt(e/goal())):0}
 function jellyValue(){const l=S.lv;return 2*(1+.1*(l.drop-1))*(1+.2*(l.wash+l.mix+l.mold-3))*(NM===4?packMult(l.pack):1)*fm()*starMult()*(golden()?5:1)}
 function costN(base,L,n){return fm()*base*Math.pow(1.15,L-1)*(Math.pow(1.15,n)-1)/.15}
@@ -288,9 +290,10 @@ function buyCount(base,L){return buyMode===0?maxN(base,L,S.coins):buyMode}
 // 지금 제일 느린 곳 (과일 넣는 속도는 빼고)
 function rates(){
  const l=S.lv;
- const r={wash:1/procT(0,l.wash),mix:1/procT(1,l.mix),mold:1/procT(2,l.mold),belt:beltV(l.belt)/GAP,truck:truckCap(l.truck)/(tripT(l.truck)+truckCap(l.truck)*LOAD_T+.3)};if(NM===4)r.pack=1/procT(3,l.pack);return r;
+ const r={wash:1/procT(0,l.wash),mix:1/procT(1,l.mix),mold:1/procT(2,l.mold),belt:beltV(l.belt)/GAP,truck:truckCap(l.truck)/(tripT(l.truck)+truckCap(l.truck)*loadT(l.store)+.3)};if(NM===4)r.pack=1/procT(3,l.pack);return r;
 }
-function slowest(){const r=rates();let k='wash';for(const q in r)if(r[q]<r[k])k=q;return k}
+function slowest(){const r=rates();let k='wash';for(const q in r)if(r[q]<r[k])k=q;
+ if(k==='truck'){const l=S.lv;if(truckCap(l.truck)*loadT(l.store)>tripT(l.truck))k='store'}return k}
 function autoRate(){ // 매니저가 있을 때 1초에 버는 코인 (자리 비운 동안 계산에 씀)
  if(!S.mgr)return 0;
  const r=rates();let m=dropCount(S.lv.drop)/mgrInt(S.mgr);
@@ -362,17 +365,17 @@ const THEMES=[
  {n:'과일 공장',ic:'🍓',sign:'말랑 젤리 공장',prod:'젤리',raw:'과일',shape:0,
   colors:[['#ff5a6e','#ffd0d6'],['#ffa53a','#ffe0b8'],['#9b6bdc','#e4d4ff'],['#8fd657','#ddf5c4'],['#ffb3a0','#ffe6de']],
   sky:['#9fdcff','#d8f1ff'],wall:['#ffe9d6','#ffdcc4'],trim:'#ff8fb8',trimD:'#e0608f',ground:['#b8e68a','#9ad06e'],road:'#8a8796',
-  up:{drop:['과일 비','🍓'],wash:['세척기','🫧'],mix:['믹서','🌀'],mold:['젤리 틀','🍮'],pack:['포장기','🎁'],belt:['벨트','➡️'],truck:['트럭·창고','🚚']},
+  up:{drop:['과일 비','🍓'],wash:['세척기','🫧'],mix:['믹서','🌀'],mold:['젤리 틀','🍮'],pack:['포장기','🎁'],belt:['벨트','➡️'],store:['창고','🏠'],truck:['트럭','🚚']},
   mc:[['#8fd3ff','#4aa8e0'],['#ffd76a','#e0a92a'],['#ff9fc4','#e0608f'],['#b6e88f','#6fb84a']],cab:['#ff8fb8','#e0608f']},
  {n:'초콜릿 공장',ic:'🍫',sign:'달콤 초콜릿 공장',prod:'초콜릿',raw:'카카오',shape:1,
   colors:[['#8b5a3c','#c89a78'],['#efe2cc','#fffaf0'],['#ff8fb0','#ffd0dc'],['#e0a040','#f6d49a'],['#6fc8a8','#cdf0e2']],
   sky:['#ffbf94','#fff0dc'],wall:['#f3dcc4','#ead0b4'],trim:'#a0623c',trimD:'#6e4325',ground:['#d9b38a','#c79d72'],road:'#7a6458',
-  up:{drop:['카카오 비','🫘'],wash:['볶는 기계','🔥'],mix:['녹이는 솥','🍯'],mold:['초콜릿 틀','🍫'],pack:['리본 포장기','🎀'],belt:['벨트','➡️'],truck:['트럭·창고','🚚']},
+  up:{drop:['카카오 비','🫘'],wash:['볶는 기계','🔥'],mix:['녹이는 솥','🍯'],mold:['초콜릿 틀','🍫'],pack:['리본 포장기','🎀'],belt:['벨트','➡️'],store:['창고','🏠'],truck:['트럭','🚚']},
   mc:[['#ffb38a','#d9784a'],['#f0cf9a','#b08050'],['#c98a6a','#8b5a3c'],['#ff9fb8','#d9607f']],cab:['#a0623c','#6e4325']},
  {n:'우주 사탕 공장',ic:'🚀',sign:'반짝 우주 사탕 공장',prod:'사탕',raw:'별',shape:2,night:1,
   colors:[['#ffd23f','#fff3b0'],['#6fc0ff','#d6efff'],['#ff7fc8','#ffd0ec'],['#a98bff','#e2d8ff'],['#6fe0a8','#d0f7e4']],
   sky:['#1d1b4a','#4a3d8f'],wall:['#ece6ff','#ddd4fa'],trim:'#8a6be0',trimD:'#5a3db0',ground:['#b9b2d6','#a49cc6'],road:'#5e5880',
-  up:{drop:['별똥별 비','🌠'],wash:['별가루 체','✨'],mix:['소용돌이 믹서','🌀'],mold:['사탕 틀','🍬'],pack:['캡슐 포장기','🎁'],belt:['벨트','➡️'],truck:['로켓 트럭·창고','🚀']},
+  up:{drop:['별똥별 비','🌠'],wash:['별가루 체','✨'],mix:['소용돌이 믹서','🌀'],mold:['사탕 틀','🍬'],pack:['캡슐 포장기','🎁'],belt:['벨트','➡️'],store:['우주 창고','🛸'],truck:['로켓 트럭','🚀']},
   mc:[['#9fe8ff','#4ab8e0'],['#c8b0ff','#8a6be0'],['#ff9fd8','#e060a8'],['#ffe07a','#d0a020']],cab:['#8a6be0','#5a3db0']}
 ];
 function jo(w,a,b){const c=w.charCodeAt(w.length-1),f=c>=0xAC00&&c<=0xD7A3?(c-0xAC00)%28:0;if(a==='으로')return w+(f&&f!==8?'으로':'로');return w+(f?a:b)}
@@ -432,7 +435,7 @@ function updateFactory(dt){
   let ns=it.s+v*dt;if(i>0)ns=Math.min(ns,items[i-1].s-GAP);
   const k=it.stage;
   if(k<NM){const m=M[k];if(it.s<=m.s+.001&&ns>=m.s){if(!m.cur){ns=m.s;it.inM=k;m.cur=it;m.t=0}else ns=Math.min(ns,m.s-GAP)}}
-  if(ns>=END){if(S.wh<whCap(l.truck)){it.done=1;S.wh++;S.whV+=jellyValue();parts.push({k:'pf',x:PATH[PATH.length-1][0],y:432,t:0,c:TH().colors[it.t][0]})}else ns=END}
+  if(ns>=END){if(S.wh<whCap(l.store)){it.done=1;S.wh++;S.whV+=jellyValue();parts.push({k:'pf',x:PATH[PATH.length-1][0],y:432,t:0,c:TH().colors[it.t][0]})}else ns=END}
   it.s=Math.max(it.s,ns);
  }
  items=items.filter(it=>!it.done);
@@ -442,8 +445,9 @@ function updateFactory(dt){
  truck.wheel+=(truck.st==='dock'?0:sp*dt/10);
  if(truck.st==='dock'){
   truck.acc+=dt;let moved=false;
-  while(truck.acc>=LOAD_T&&S.wh>0&&truck.n<cap){truck.acc-=LOAD_T;const av=S.whV/S.wh;S.wh--;S.whV-=av;if(S.wh<=0){S.wh=0;S.whV=0}truck.n++;truck.v+=av;moved=true;if(Math.random()<.35)parts.push({k:'hop',x:dock,y:470,t:0,c:TH().colors[Math.floor(Math.random()*5)][0]})}
-  if(!moved&&truck.acc>LOAD_T)truck.acc=LOAD_T;
+  const LT=loadT(l.store);
+  while(truck.acc>=LT&&S.wh>0&&truck.n<cap){truck.acc-=LT;const av=S.whV/S.wh;S.wh--;S.whV-=av;if(S.wh<=0){S.wh=0;S.whV=0}truck.n++;truck.v+=av;moved=true;if(Math.random()<.35)parts.push({k:'hop',x:dock,y:470,t:0,c:TH().colors[Math.floor(Math.random()*5)][0]})}
+  if(!moved&&truck.acc>LT)truck.acc=LT;
   truck.idle=moved?0:truck.idle+dt;if(truck.n>0)truck.wait+=dt;
   if(truck.n>=cap||(truck.n>0&&(truck.idle>1.5||truck.wait>4))){truck.st='go';truck.wait=0}
  }else if(truck.st==='go'){
@@ -587,7 +591,7 @@ function drawMachines(c){
 }
 function slowBadge(c,x,y){const b=Math.sin(time*5)*2;rr(c,x-26,y-10+b,52,20,10);c.fillStyle='#ff8a65';c.fill();txt(c,'느려요!',x,y+b,13,'#fff')}
 function drawWarehouse(c){
- const cap=whCap(S.lv.truck);
+ const cap=whCap(S.lv.store);
  const wx=MX(350);
  c.fillStyle='#fff8ec';c.strokeStyle=TH().trimD;c.lineWidth=3;rr(c,wx-44,384,88,94,8);c.fill();c.stroke();
  c.fillStyle=TH().trim;c.beginPath();c.moveTo(wx-52,388);c.lineTo(wx,356);c.lineTo(wx+52,388);c.closePath();c.fill();
@@ -596,7 +600,7 @@ function drawWarehouse(c){
  const show=Math.min(12,Math.ceil(S.wh/cap*12));
  for(let i=0;i<show;i++){const cx2=wx-28+(i%4)*19,cy2=462-Math.floor(i/4)*16;drawFruit(c,cx2,cy2,i%5,NM,0,.8)}
  txt(c,`${S.wh}/${cap}`,wx,400,14,S.wh>=cap?'#e0503a':'#7a5a40');
- if(slowK==='truck'&&S.wh>=cap*.8)0;
+ if(slowK==='store')slowBadge(c,wx,342);
 }
 function drawTruck(c){
  const x=truck.x,y=588,cap=truckCap(S.lv.truck);
@@ -695,7 +699,7 @@ addEventListener('resize',layout);
 // ---------- 입력 ----------
 function toWorld(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left-view.ox)/view.s,(e.clientY-r.top-view.oy)/view.s]}
 function hitMachine(x,y){for(const m of M)if(Math.abs(x-m.x)<36&&y>m.y-70&&y<m.y+16)return m.k;
- const ux=MX(x);if(ux>300&&y>350&&y<480)return 'truck';if(Math.abs(x-truck.x)<55&&y>530&&y<600)return 'truck';
+ const ux=MX(x);if(ux>300&&y>350&&y<480)return 'store';if(Math.abs(x-truck.x)<55&&y>530&&y<600)return 'truck';
  if(ux>40&&ux<160&&y>250&&y<330)return 'mgr';return null}
 function tapDrop(x,y){
  const n=dropCount(S.lv.drop);dropFruits(x,y,n);tapLog.push({t:performance.now(),n});
@@ -720,7 +724,7 @@ addEventListener('keydown',e=>{
  if(e.target&&e.target.tagName==='BUTTON'&&(e.key===' '||e.key==='Enter'))return;
  audio();
  if(e.key===' '||e.key==='Enter'){e.preventDefault();if(!e.repeat||Math.random()<.5)tapDrop(40+Math.random()*320,40)}
- const i='1234567'.indexOf(e.key);if(i>=0&&upKeys()[i]){buy(upKeys()[i])}
+ const i='12345678'.indexOf(e.key);if(i>=0&&upKeys()[i]){buy(upKeys()[i])}
  if(e.key==='m'||e.key==='M')buyMgr();
 });
 
@@ -735,7 +739,7 @@ function render(){
  if(tab==='up'){
   B.innerHTML=`<div class="bar">한 번에 <button data-b="1">×1</button><button data-b="10">×10</button><button data-b="0">최대</button></div>`+
    upKeys().map((k,i)=>`<div class="row" data-k="${k}"><div class="ic">${upI(k)}</div><div><div class="nm">${upN(k)}<small></small></div><div class="ds"></div><div class="ms"><i></i></div></div><button class="buy" data-u="${k}" aria-keyshortcuts="${i+1}"></button></div>`).join('')+
-   `<p class="note">기계를 눌러도 여기로 와요 · 키보드 1~6으로 사기, 스페이스로 과일</p>`;
+   `<p class="note">기계를 눌러도 여기로 와요 · 키보드 1~8로 사기, 스페이스로 과일</p>`;
   B.querySelectorAll('[data-b]').forEach(b=>b.addEventListener('click',()=>{buyMode=+b.dataset.b;refresh()}));
   B.querySelectorAll('[data-u]').forEach(b=>b.addEventListener('click',()=>buy(b.dataset.u)));
  }else if(tab==='mgr'){
@@ -844,7 +848,7 @@ function buy(k){
  S.coins-=c;S.lv[k]+=n;snd('buy');
  if(msCount(S.lv[k])>before)toast(`${upI(k)} ${upN(k)} Lv.${S.lv[k]}! ${u.ms}!`);
  const m=M.find(m=>m.k===k);if(m){m.bump=1;sparkle(m.x,m.y-40,6)}
- if(k==='truck')sparkle(MX(330),540,6);
+ if(k==='truck')sparkle(MX(330),540,6);if(k==='store')sparkle(MX(350),420,6);
  if(S.tut===1)S.tut=2;
  save();refresh();
 }
