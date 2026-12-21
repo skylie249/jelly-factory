@@ -1,6 +1,6 @@
 'use strict';
 // ===== 말랑 젤리 공장 =====
-const GAME_VER='1.4';
+const GAME_VER='1.5';
 const SAVE_KEY='jellyFactory.save';
 const SAVE_V=4;            // 저장 형식 버전. 형식을 바꾸면 올리고 MIGRATE에 옮기는 함수를 적어요.
 const MIGRATE={            // MIGRATE[n](s): 버전 n 저장을 n+1 형식으로 바꿔요. 못 옮기면 null을 돌려주면 초기화돼요.
@@ -290,7 +290,7 @@ function updateParts(dt){
  for(const c of clouds){c.x+=c.s*8*dt;if(c.x>W+260)c.x=-260}
  // 황금 풍선 과일 (누르면 보석)
  goldNextT-=dt;
- if(!gold&&goldNextT<=0){gold={x:-30,y:30+Math.random()*50,t:0};goldNextT=(50+Math.random()*40)*Math.pow(.8,S.perk.bal||0)}
+ if(!gold&&goldNextT<=0){gold={x:-30,y:62+Math.random()*30,t:0};goldNextT=(50+Math.random()*40)*Math.pow(.8,S.perk.bal||0)}
  if(gold){gold.t+=dt;gold.x+=45*dt;if(gold.x>W+40)gold=null}
 }
 
@@ -471,7 +471,7 @@ function drawGold(c){
 }
 function drawTut(c){
  if(S.tut>0)return;
- const y=60+Math.sin(time*4)*6;
+ const y=96+Math.sin(time*4)*6;
  rr(c,110,y-46,180,34,14);c.fillStyle='#fff8ec';c.fill();c.strokeStyle='#ff8fb8';c.lineWidth=3;c.stroke();
  txt(c,'하늘을 톡톡 눌러요!',200,y-29,17,'#e0608f');
  c.fillStyle='#ffe0c8';c.strokeStyle='#c98a55';c.lineWidth=2;el(c,200,y+10,9,12);c.stroke&&0;
@@ -487,23 +487,30 @@ function draw(){
  drawBG(c);drawFunnel(c);
  for(const f of fruits){if(f.spill)c.globalAlpha=Math.max(0,f.life/1.6);drawFruit(c,f.x,f.y,f.t,0,f.rot,1);c.globalAlpha=1}
  drawBelt(c);drawManager(c);drawItems(c);drawMachines(c);drawWarehouse(c);drawTruck(c);drawGold(c);drawParts(c);drawTut(c);
- if(golden())txt(c,`🌟 황금 시간 ×5 ${Math.ceil((S.goldT-Date.now())/1000)}초`,W-8,32,14,'#d08a00','right','#fff');
- if(boosting()){txt(c,`⚡ 2배 속도 ${Math.ceil((S.boost-Date.now())/1000)}초`,W-8,14,14,'#e0608f','right','#fff')}
+ if(golden())txt(c,`🌟 황금 시간 ×5 ${Math.ceil((S.goldT-Date.now())/1000)}초`,W-8,70,14,'#d08a00','right','#fff');
+ if(boosting()){txt(c,`⚡ 2배 속도 ${Math.ceil((S.boost-Date.now())/1000)}초`,W-8,52,14,'#e0608f','right','#fff')}
 }
 
 // ---------- 화면 맞추기 ----------
+// 세로 화면 전용: 넓은 화면은 가운데 세로 기둥으로, 휴대폰·태블릿을 가로로 들면 돌려 달라고 안내해요.
+const TOUCH=matchMedia('(pointer:coarse)').matches;
 function layout(){
- const app=$('app'),vw=innerWidth,vh=innerHeight,land=vw>vh*1.05;
- app.className=land?'land':'port';
- if(land)app.style.setProperty('--pw',Math.round(Math.min(440,Math.max(300,vw*.42)))+'px');
- else app.style.setProperty('--ph',Math.round(Math.max(200,Math.min(vh*.4,380)))+'px');
+ const app=$('app'),vw=innerWidth,vh=innerHeight;
+ app.style.setProperty('--mw',Math.round(Math.max(340,vh*.62))+'px');
+ app.style.setProperty('--ph',Math.round(Math.max(190,Math.min(vh*.36,360)))+'px');
+ $('ovRotate').classList.toggle('show',TOUCH&&vw>vh);
+ // 태블릿처럼 넓은 세로 화면은 글씨와 단추도 함께 키워요
+ const aw=Math.min(vw,Math.max(340,vh*.62)),z=Math.min(1.6,Math.max(1,aw/430));for(const id of['hud','panel'])$(id).style.zoom=z;
  requestAnimationFrame(sizeCanvas);
 }
+function lockPortrait(){try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('portrait').catch(()=>{})}catch(e){}}
 function sizeCanvas(){
  const r=$('game').getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
  cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);
- view.w=r.width;view.h=r.height;view.s=Math.min(r.width/W,r.height/H);
- view.ox=(r.width-W*view.s)/2;view.oy=(r.height-H*view.s)/2;
+ view.w=r.width;view.h=r.height;
+ // 보이는 세계: 위 하늘 일부(y 40)부터 길(y 612)까지만 맞춰서 세로 화면을 꽉 채워요
+ const VT=40,VH=572;view.s=Math.min(r.width/W,r.height/VH);
+ view.ox=(r.width-W*view.s)/2;view.oy=(r.height-VH*view.s)/2-VT*view.s;
 }
 addEventListener('resize',layout);
 
@@ -729,7 +736,7 @@ layout();render();
 $('ovStart').classList.add('show');
 const awaySec=(Date.now()-S.last)/1000;
 $('bStart').addEventListener('click',()=>{
- audio();$('ovStart').classList.remove('show');$('bStart').blur();
+ audio();lockPortrait();$('ovStart').classList.remove('show');$('bStart').blur();
  if(saveNote)msg('알려 드려요','<p>'+saveNote+'</p>',[['알겠어요',()=>offline(awaySec)]]);
  else offline(awaySec);
  save();
