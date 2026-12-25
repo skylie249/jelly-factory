@@ -75,6 +75,99 @@ button:focus-visible{outline:3px solid #3b7bd9;outline-offset:2px}
 #toast.show{opacity:.92}
 .ver{font-size:12px;color:var(--soft)}
 </style>
+<!-- 업데이트 알리미: 새 버전 안내, 다시 시작, 업데이트 확인 (모든 게임 공통, <head>에 넣기) -->
+<style id="kkup-css">
+#kkup-bar{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translate(-50%,-250%);visibility:hidden;z-index:2147482550;box-sizing:border-box;display:flex;align-items:center;gap:8px;max-width:94vw;background:#fffaf0;color:#5a4a3a;border:3px solid #ffb36b;border-radius:18px;padding:6px 8px 6px 14px;font:bold 15px/1.3 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);transition:transform .4s,visibility 0s .4s;word-break:keep-all}
+#kkup-bar.on{transform:translate(-50%,0);visibility:visible;transition:transform .4s}
+#kkup-ov{position:fixed;inset:0;z-index:2147482690;display:none;align-items:center;justify-content:center;background:rgba(60,45,30,.55);font-family:system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+#kkup-ov.on{display:flex}
+#kkup-card{box-sizing:border-box;width:min(92vw,380px);max-height:92vh;overflow:auto;text-align:center;background:#fffaf0;color:#5a4a3a;border:4px solid #ffb36b;border-radius:26px;padding:18px 20px;box-shadow:0 10px 30px rgba(0,0,0,.3);word-break:keep-all}
+#kkup-card .ic{font-size:44px;line-height:1.2}
+#kkup-card h2{margin:4px 0 8px;font-size:21px;line-height:1.3;color:#c9702a}
+#kkup-card p{margin:6px 0 10px;font-size:16px;line-height:1.5;color:#5a4a3a}
+#kkup-bar button,#kkup-card button{font:bold 15px system-ui,sans-serif;border:none;border-radius:13px;padding:9px 14px;cursor:pointer;background:#f08a34;color:#fff;box-shadow:0 3px 0 #c9702a;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+#kkup-card button{font-size:17px;padding:11px 18px;margin:5px 4px}
+#kkup-bar button.sub,#kkup-card button.sub{background:#e9e1d4;color:#6a5a4a;box-shadow:0 3px 0 #c9bfae}
+</style>
+<script>
+(function(){
+'use strict';
+if(window.__kkUpdate)return;
+var sw=/^http/.test(location.protocol)&&navigator.serviceWorker;
+var bar=null,ov=null,card=null,view='',ready=false,had=!!(sw&&sw.controller),faked=false,last=Date.now(),barT=0,job=0;
+// 게임 멈추기: 각 게임이 가진 '화면 숨김' 처리(일시정지·저장)를 그대로 씁니다
+function pause(on){
+ if(on===faked)return;
+ if(on&&Object.prototype.hasOwnProperty.call(document,'hidden'))return;
+ faked=on;
+ try{
+  if(on){Object.defineProperty(document,'hidden',{configurable:true,get:function(){return true}});Object.defineProperty(document,'visibilityState',{configurable:true,get:function(){return 'hidden'}})}
+  else{delete document.hidden;delete document.visibilityState}
+  document.dispatchEvent(new Event('visibilitychange'));
+ }catch(e){}
+}
+function make(){
+ if(bar)return;
+ bar=document.createElement('div');bar.id='kkup-bar';bar.setAttribute('role','status');
+ bar.innerHTML='<span>✨ 새 버전이 나왔어요!</span><button data-u="open">업데이트</button><button class="sub" data-u="hide" aria-label="닫기">✕</button>';
+ ov=document.createElement('div');ov.id='kkup-ov';card=document.createElement('div');card.id='kkup-card';ov.appendChild(card);
+ document.body.appendChild(bar);document.body.appendChild(ov);
+ // 안내를 눌러도 뒤에 있는 게임이 같이 눌리지 않게
+ [bar,ov].forEach(function(e){['pointerdown','pointerup','touchstart','touchend','mousedown','mouseup','click','keydown','keyup'].forEach(function(t){e.addEventListener(t,function(ev){ev.stopPropagation()})});e.addEventListener('click',act)});
+}
+function act(e){
+ var a=e.target.getAttribute('data-u');
+ if(a==='open'){hideBar();show('ready')}
+ else if(a==='hide')hideBar();
+ else if(a==='close')close();
+ else if(a==='again')check();
+ else if(a==='go'){e.target.disabled=true;location.reload()}
+}
+function whenBody(f){if(document.body)f();else document.addEventListener('DOMContentLoaded',f)}
+function showBar(){whenBody(function(){if(view)return;make();bar.offsetWidth;bar.classList.add('on');clearTimeout(barT);barT=setTimeout(hideBar,20000)})}
+function hideBar(){clearTimeout(barT);if(bar)bar.classList.remove('on')}
+var OK='<button class="sub" data-u="close">닫기</button>',AGAIN='<button data-u="again">다시 확인</button>';
+var V={
+ checking:['🔍','새 버전을 찾고 있어요','잠깐만 기다려 주세요.',OK],
+ loading:['📦','새 버전을 받고 있어요','다 받으면 바로 알려 줄게요. 닫고 놀아도 돼요.',OK],
+ ready:['🎁','새 버전이 준비됐어요!','게임을 다시 시작하면 바뀌어요.<br>저장된 진행은 그대로 있어요.<br>지금 하던 판은 끝나요.','<button data-u="go">다시 시작</button><button class="sub" data-u="close">나중에</button>'],
+ latest:['👍','지금이 최신 버전이에요','새 버전이 나오면 알려 줄게요.',OK],
+ offline:['📡','인터넷이 연결되어 있지 않아요','게임은 그대로 할 수 있어요.<br>인터넷에 연결되면 새 버전을 찾아볼게요.',AGAIN+OK],
+ fail:['😵','새 버전을 확인하지 못했어요','인터넷 연결을 보고 다시 눌러 주세요.',AGAIN+OK]
+};
+function show(v){make();view=v;window.__kkUpdateOpen=true;hideBar();pause(true);var o=V[v];card.innerHTML='<div class="ic">'+o[0]+'</div><h2>'+o[1]+'</h2><p>'+o[2]+'</p>'+o[3];ov.classList.add('on')}
+function close(){job++;view='';window.__kkUpdateOpen=false;ov.classList.remove('on');pause(false)}
+// 새 버전을 다 받아서 바꿀 준비가 됨
+function onReady(){ready=true;if(view)show('ready');else showBar()}
+function quiet(){last=Date.now();if(!sw||ready||!navigator.onLine)return;sw.getRegistration().then(function(r){return r&&r.update()}).catch(function(){})}
+function limit(p,ms){return new Promise(function(ok,no){setTimeout(function(){no(new Error('timeout'))},ms);p.then(ok,no)})}
+// 직접 확인하기 (눈 지킴이 설정의 '업데이트 확인' 단추)
+function check(){
+ if(ready)return show('ready');
+ if(!navigator.onLine)return show('offline');
+ if(!sw)return show('fail');
+ var me=++job;show('checking');last=Date.now();
+ function put(v){if(me===job&&view&&!ready)show(v)}
+ limit(sw.register('sw.js',{updateViaCache:'none'}).then(function(r){return r.update().then(function(){return r})}),20000).then(function(r){
+  var w=r.installing||r.waiting||(r.active&&r.active.state==='activating'?r.active:null);
+  if(ready)return;
+  if(!w||!had)return put('latest');
+  put('loading');
+  w.addEventListener('statechange',function(){if(w.state==='redundant')put('fail')});
+  setTimeout(function(){if(view==='loading')put('fail')},90000);
+ }).catch(function(){put(navigator.onLine?'fail':'offline')});
+}
+window.__kkUpdate={check:check};
+if(!sw)return;
+sw.addEventListener('controllerchange',function(){if(!had){had=true;return}onReady()});
+addEventListener('load',function(){sw.register('sw.js',{updateViaCache:'none'}).catch(function(){})});
+// 인터넷이 다시 연결되거나, 게임으로 돌아오거나, 오래 켜 두면 알아서 새 버전을 찾아봄
+addEventListener('online',quiet);
+document.addEventListener('visibilitychange',function(e){if(!e.isTrusted||document.hidden)return;if(ready){if(!view)showBar()}else if(Date.now()-last>600000)quiet()});
+setInterval(quiet,1800000);
+})();
+</script>
+<!-- /업데이트 알리미 -->
 </head>
 <body>
 <div id="app" class="port">
@@ -185,7 +278,7 @@ function startCount(){phase='run';left=20;drawBreak();clearInterval(timer);timer
 function closeBreak(){clearInterval(timer);brk.classList.remove('on');phase='';fakeHide(false)}
 // ---- 설정 화면
 function opt(name,vals,labels,cur){var h='<div class="kkeye-row">'+name+'</div><div>';for(var i=0;i<vals.length;i++)h+='<button class="sub'+(vals[i]===cur?' sel':'')+'" data-s="'+name+'|'+vals[i]+'">'+labels[i]+'</button>';return h+'</div>'}
-function drawSet(){var m=Math.max(0,Math.ceil((S.iv*60-S.played)/60));set.firstChild.innerHTML='<div class="kkeye-face" style="width:80px;height:80px">'+face(false)+'</div><h2>눈 지킴이</h2><p style="font-size:14px">다음 눈 쉬기까지 약 <b>'+m+'분</b> · 오늘 '+S.today+'번 쉬었어요</p>'+opt('따뜻한 화면',[0,1,2],['끔','조금','많이'],S.warm)+opt('화면 어둡게',[0,1,2],['끔','조금','많이'],S.dim)+opt('눈 쉬는 간격',[15,20,30],['15분','20분','30분'],S.iv)+opt('깜빡임 알림',[1,0],['켬','끔'],S.blink)+'<p style="font-size:13px;opacity:.85;text-align:left;margin-top:12px">💡 화면은 눈에서 팔 길이만큼 떨어뜨리고, 방은 밝게 켜 두면 눈이 덜 피곤해요.</p><button data-a="now">지금 눈 쉬기</button><button class="sub" data-a="close">닫기</button>'}
+function drawSet(){var m=Math.max(0,Math.ceil((S.iv*60-S.played)/60));set.firstChild.innerHTML='<div class="kkeye-face" style="width:80px;height:80px">'+face(false)+'</div><h2>눈 지킴이</h2><p style="font-size:14px">다음 눈 쉬기까지 약 <b>'+m+'분</b> · 오늘 '+S.today+'번 쉬었어요</p>'+opt('따뜻한 화면',[0,1,2],['끔','조금','많이'],S.warm)+opt('화면 어둡게',[0,1,2],['끔','조금','많이'],S.dim)+opt('눈 쉬는 간격',[15,20,30],['15분','20분','30분'],S.iv)+opt('깜빡임 알림',[1,0],['켬','끔'],S.blink)+'<p style="font-size:13px;opacity:.85;text-align:left;margin-top:12px">💡 화면은 눈에서 팔 길이만큼 떨어뜨리고, 방은 밝게 켜 두면 눈이 덜 피곤해요.</p><button data-a="now">지금 눈 쉬기</button><button class="sub" data-a="update">🔄 업데이트 확인</button><button class="sub" data-a="close">닫기</button>'}
 function openSet(){if(brk.classList.contains('on'))return;fakeHide(true);drawSet();set.classList.add('on')}
 function closeSet(){if(!set.classList.contains('on'))return;set.classList.remove('on');fakeHide(false)}
 function init(){
@@ -197,7 +290,7 @@ function init(){
  brk.addEventListener('click',function(e){var a=e.target.getAttribute('data-a');if(a==='go')startCount();else if(a==='snooze'){snoozed=true;S.played=Math.max(0,S.iv*60-120);save();closeBreak()}else if(a==='back'){snoozed=false;closeBreak()}});
  set.addEventListener('click',function(e){var a=e.target.getAttribute('data-a'),s=e.target.getAttribute('data-s');
   if(s){var p=s.split('|'),v=+p[1];if(p[0]==='따뜻한 화면')S.warm=v;else if(p[0]==='화면 어둡게')S.dim=v;else if(p[0]==='눈 쉬는 간격')S.iv=v;else S.blink=v;save();applyFilter();drawSet()}
-  else if(a==='close'||e.target===set)closeSet();else if(a==='now'){closeSet();openBreak()}});
+  else if(a==='close'||e.target===set)closeSet();else if(a==='now'){closeSet();openBreak()}else if(a==='update'){closeSet();if(window.__kkUpdate)window.__kkUpdate.check()}});
  // 눈 버튼: 누르면 설정, 끌면 자리 옮기기
  var dx=0,dy=0,sx=0,sy=0,drag=false,down=false;
  function place(){if(S.x==null)return;var x=Math.min(Math.max(0,S.x),innerWidth-44),y=Math.min(Math.max(0,S.y),innerHeight-44);btn.style.left=x+'px';btn.style.top=y+'px';btn.style.bottom='auto'}
@@ -213,7 +306,7 @@ function init(){
  applyFilter();
  var since=0;
  setInterval(function(){
-  if(realHidden()||brk.classList.contains('on')||set.classList.contains('on'))return;
+  if(realHidden()||window.__kkUpdateOpen||brk.classList.contains('on')||set.classList.contains('on'))return;
   S.played++;S.last=Date.now();since++;if(S.played%10===0)save();
   var due=S.iv*60;
   if(S.played===due-10)showToast('10초 뒤에 눈 쉬는 시간이에요 👀',5000);

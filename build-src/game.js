@@ -742,8 +742,3 @@ $('bStart').addEventListener('click',()=>{
  save();
 });
 requestAnimationFrame(frame);
-if('serviceWorker' in navigator&&location.protocol!=='file:'){
- navigator.serviceWorker.register('sw.js').then(reg=>{
-  reg.addEventListener('updatefound',()=>{const w=reg.installing;if(!w)return;w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)toast('새 버전을 받았어요! 다시 열면 바뀌어요')})});
- }).catch(()=>{});
-}
