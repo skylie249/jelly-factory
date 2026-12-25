@@ -1127,7 +1127,8 @@ function init(){
  setTimeout(dodge,800);setInterval(dodge,2500);
  btn.addEventListener('pointerdown',function(e){down=true;drag=false;sx=e.clientX;sy=e.clientY;var r=btn.getBoundingClientRect();dx=e.clientX-r.left;dy=e.clientY-r.top;try{btn.setPointerCapture(e.pointerId)}catch(_){}});
  btn.addEventListener('pointermove',function(e){if(!down)return;if(!drag&&Math.abs(e.clientX-sx)+Math.abs(e.clientY-sy)>8)drag=true;if(drag){S.x=e.clientX-dx;S.y=e.clientY-dy;place()}});
- btn.addEventListener('pointerup',function(){if(!down)return;down=false;if(drag)save();else openSet()});
+ btn.addEventListener('pointerup',function(){if(!down)return;down=false;if(drag)save()});
+ btn.addEventListener('click',function(){if(!drag)openSet();drag=false}); // pointerup에서 열면 뒤따르는 click이 배경에 닿아 바로 닫힘(터치)
  btn.addEventListener('pointercancel',function(){down=false});
  applyFilter();
  var since=0;
